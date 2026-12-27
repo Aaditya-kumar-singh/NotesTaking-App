@@ -38,15 +38,16 @@ internal fun PagedCanvasQuickAccess(
     onInsertImage: () -> Unit,
     onImportTemplate: () -> Unit,
     onClosePane: (() -> Unit)?,
+    showPageActions: Boolean = true,
 ) {
     if (LocalBar.current.vertical) {
         Column {
-            PagedQuickButtons(editor, onInsertImage, onImportTemplate)
+            PagedQuickButtons(editor, onInsertImage, onImportTemplate, showPageActions)
             onClosePane?.let { ClosePaneButton(it) }
         }
     } else {
         Row {
-            PagedQuickButtons(editor, onInsertImage, onImportTemplate)
+            PagedQuickButtons(editor, onInsertImage, onImportTemplate, showPageActions)
             onClosePane?.let { ClosePaneButton(it) }
         }
     }
@@ -54,14 +55,14 @@ internal fun PagedCanvasQuickAccess(
 
 /** Paged canvas: direct eraser and + Page; the overflow always stays on-screen. */
 @Composable
-private fun PagedQuickButtons(editor: Editor, onInsertImage: () -> Unit, onImportTemplate: () -> Unit) {
+private fun PagedQuickButtons(editor: Editor, onInsertImage: () -> Unit, onImportTemplate: () -> Unit, showPageActions: Boolean) {
     var viewOpen by remember { mutableStateOf(false) }
     var stylesOpen by remember { mutableStateOf(false) }
     var pageJumpOpen by remember { mutableStateOf(false) }
     if (!pdfReadingToolbarActive(editor.hasPdf, editor.tool)) {
         PinnedEraser(editor, editor.tool == Tool.ERASER) { editor.selectTool(Tool.ERASER) }
         if (editor.hasPdf) PinnedFingerDrawing(editor)
-        PinnedPageInsertion(editor)
+        if (showPageActions) PinnedPageInsertion(editor)
     }
     CanvasAllTools(
         host = editor,
@@ -220,7 +221,7 @@ private fun PinnedEraser(
 }
 
 @Composable
-private fun PinnedPageInsertion(editor: Editor) {
+internal fun PinnedPageInsertion(editor: Editor) {
     var open by remember { mutableStateOf(false) }
     Box {
         ToolbarIcon(

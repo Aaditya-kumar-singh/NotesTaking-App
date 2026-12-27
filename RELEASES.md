@@ -24,6 +24,10 @@ Both local builds and GitHub Actions builds read identical public trust pins fro
 
 ## Version History
 
+### `v0.2.2` (`versionCode = 4`) — Editor toolbar separation
+- Separates note/page actions into their own docked strip and keeps drawing controls in the customizable tool strip.
+- Retains the existing document format, saved tool preferences and permanent updater trust pins.
+
 ### `v0.2.1` (`versionCode = 3`) — First production signing candidate
 - Adds the permanent NotesTaking production APK certificate and manifest public key shared by local and GitHub builds.
 - Builds on the full v0.2.0 integration; retains the existing v0.2.0 tag without rewriting history.

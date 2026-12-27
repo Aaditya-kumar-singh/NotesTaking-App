@@ -1847,6 +1847,24 @@ private fun EditorPane(
                     }
                 }
             } else {
+                val noteActionLook = com.notestaking.app.ui.LocalToolbarLook.current.copy(
+                    position = com.notestaking.app.settings.ToolbarPosition.TOP, floating = false,
+                )
+                androidx.compose.runtime.CompositionLocalProvider(com.notestaking.app.ui.LocalToolbarLook provides noteActionLook) {
+                    Box(Modifier.endsPageSelection(editor)) { Toolbar(
+                        editor,
+                        onToggleFullscreen = actions.onToggleFullscreen,
+                        onOpenBackstage = actions.onOpenBackstage,
+                        onInsertImage = { actions.onInsertImage(editor, null) },
+                        onAddStickers = actions.onAddStickers,
+                        onImportTemplate = actions.onImportTemplate,
+                        onInsertAudio = { actions.onInsertAudio(editor) },
+                        onRecordAudio = { actions.onRecordAudio(editor) },
+                        onTakePhoto = { actions.onTakePhoto(editor) },
+                        headerChromeVisible = true,
+                        actionsOnly = true,
+                    ) }
+                }
                 val bar: @Composable () -> Unit = {
                     Box(Modifier.endsPageSelection(editor)) { Toolbar(
                         editor,

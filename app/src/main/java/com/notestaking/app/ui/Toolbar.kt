@@ -160,6 +160,21 @@ internal fun pagedToolbarSections(
     headerChromeVisible,
 )
 
+/** Document/navigation controls stay separate from ink and editing tools. */
+private val PAGED_NOTE_ACTIONS = setOf(
+    ToolbarItem.HOME, ToolbarItem.TITLE, ToolbarItem.SIDEBAR, ToolbarItem.IMAGE,
+    ToolbarItem.UNDO, ToolbarItem.REDO, ToolbarItem.PAGE_NAV, ToolbarItem.STYLES,
+    ToolbarItem.MARGINS, ToolbarItem.VIEW, ToolbarItem.ZOOM, ToolbarItem.FIT,
+    ToolbarItem.ZOOM_LOCK, ToolbarItem.FULLSCREEN,
+)
+
+internal fun splitPagedToolbarSections(
+    sections: List<List<ToolbarItem>>,
+    actionsOnly: Boolean,
+): List<List<ToolbarItem>> = sections.map { section ->
+    section.filter { (it in PAGED_NOTE_ACTIONS) == actionsOnly }
+}.filter { it.isNotEmpty() }
+
 @Composable
 fun Toolbar(
     editor: Editor,
@@ -173,6 +188,7 @@ fun Toolbar(
     onRecordAudio: () -> Unit = {},
     onTakePhoto: () -> Unit = {},
     headerChromeVisible: Boolean = false,
+    actionsOnly: Boolean = false,
 ) {
     // The six stroke tools use the designed vector drawables (res/drawable/ic_stroke_*),
     // tinted at the call site like every other icon; the rest use the built-in line set.
@@ -204,40 +220,20 @@ fun Toolbar(
             switcherIndex = null
         }
     }
-    // PDF Read/Annotate and split-pane Close remain visible while the tool strip scrolls.
+    // Note actions stay docked; the drawing strip retains its chosen edge and floating preference.
     ToolbarFrame(
-        armed = editor.tool,
-        collapsed = { expand ->
-            ToolbarIcon(
-                toolIcons[editor.tool] ?: NotesTakingIcons.edit,
-                stringResource(editor.tool.labelRes),
-                active = true,
-                reportSelection = true,
-                onClick = expand,
-            )
-            val selectedInk = editor.toolbarColors.getOrNull(editor.activeColorIndex)
-            if (selectedInk != null) Swatch(selectedInk.toComposeColor(), active = true, ink = selectedInk, onClick = expand)
-            ToolbarIcon(NotesTakingIcons.sidebar, stringResource(R.string.side_panel),
-                active = editor.sidebarVisible, reportSelection = true) { editor.toggleSidebar() }
-            if (editor.hasPdf) {
-                val row = if (editor.pageCount > 0) editor.state.rowOf(editor.pageIndex) else 0..0
-                ToolbarIcon(NotesTakingIcons.prev, stringResource(R.string.previous_page),
-                    enabled = pageNavigationEnabled(row, editor.pageCount, forward = false)) { editor.prevPage() }
-                ToolbarIcon(NotesTakingIcons.next, stringResource(R.string.next_page),
-                    enabled = pageNavigationEnabled(row, editor.pageCount, forward = true)) { editor.nextPage() }
-            }
-        },
-
-        pinnedButtons = (if (editor.hasPdf) 1 else 0) + (if (!headerChromeVisible && onClosePane != null) 1 else 0),
-        trailing = { PagedCanvasQuickAccess(editor, onInsertImage, onImportTemplate, null) },
+        armed = if (actionsOnly) null else editor.tool,
+        pinnedButtons = if (actionsOnly) (if (readingPdf) 0 else 1) + (if (editor.hasPdf) 1 else 0) else 0,
+        trailing = if (actionsOnly) null else ({ PagedCanvasQuickAccess(editor, onInsertImage, onImportTemplate, null, showPageActions = false) }),
         pinned = {
-            if (editor.hasPdf) PdfModeButton(editor)
-            if (!headerChromeVisible) onClosePane?.let { ClosePaneButton(it) }
+            if (actionsOnly && !readingPdf) PinnedPageInsertion(editor)
+            if (actionsOnly && editor.hasPdf) PdfModeButton(editor)
+            if (actionsOnly && !headerChromeVisible) onClosePane?.let { ClosePaneButton(it) }
         },
     ) {
-        // Annotate follows the saved layout; Read uses essential navigation. Separators sit between non-empty
-        // sections, and each item dispatches to its renderer (see ToolbarItemView).
-        pagedToolbarSections(editor.toolbarLayout, readingPdf, headerChromeVisible).forEachIndexed { si, section ->
+        // Preserve saved custom visibility and ordering within each independent toolbar.
+        val sections = pagedToolbarSections(editor.toolbarLayout, readingPdf, headerChromeVisible)
+        splitPagedToolbarSections(sections, actionsOnly).forEachIndexed { si, section ->
             if (si > 0) Separator()
             section.forEach { item ->
                 ToolbarItemView(

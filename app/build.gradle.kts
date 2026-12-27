@@ -42,8 +42,8 @@ android {
         applicationId = "com.notestaking.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.2.1"
+        versionCode = 4
+        versionName = "0.2.2"
         ndk {
             // CI may build ARM64 alone for faster PR checks; all other builds ship a single all-in-one APK.
             abiFilters += if (providers.gradleProperty("ciArm64Only").orNull == "true") {

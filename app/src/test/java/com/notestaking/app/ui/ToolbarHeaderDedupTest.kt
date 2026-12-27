@@ -37,6 +37,20 @@ class ToolbarHeaderDedupTest {
         assertEquals(before, layout.sections.map { it.entries })
     }
 
+    @Test fun separatedToolbarsPartitionVisibleItemsWithoutChangingSavedLayout() {
+        val sections = pagedToolbarSections(ToolbarLayout.DEFAULT, readingPdf = false, headerChromeVisible = true)
+        val actions = splitPagedToolbarSections(sections, actionsOnly = true).flatten()
+        val tools = splitPagedToolbarSections(sections, actionsOnly = false).flatten()
+        assertTrue(actions.containsAll(listOf(ToolbarItem.UNDO, ToolbarItem.REDO, ToolbarItem.PAGE_NAV, ToolbarItem.IMAGE)))
+        assertTrue(tools.containsAll(listOf(ToolbarItem.PEN, ToolbarItem.ERASER, ToolbarItem.COLORS, ToolbarItem.LASSO)))
+        assertTrue(actions.intersect(tools.toSet()).isEmpty())
+        assertEquals(sections.flatten().toSet(), (actions + tools).toSet())
+        assertEquals(sections, pagedToolbarSections(ToolbarLayout.DEFAULT, readingPdf = false, headerChromeVisible = true))
+        val reading = pagedToolbarSections(layout, readingPdf = true, headerChromeVisible = true)
+        assertEquals(reading, splitPagedToolbarSections(reading, actionsOnly = true))
+        assertTrue(splitPagedToolbarSections(reading, actionsOnly = false).isEmpty())
+    }
+
     @Test fun pdfReadingRetainsPageControlsAndOmitsOnlyHomeWithHeader() {
         val old = pagedToolbarSections(layout, readingPdf = true)
         val dedup = pagedToolbarSections(layout, readingPdf = true, headerChromeVisible = true)
