@@ -223,12 +223,26 @@ fun Toolbar(
     // Note actions stay docked; the drawing strip retains its chosen edge and floating preference.
     ToolbarFrame(
         armed = if (actionsOnly) null else editor.tool,
-        pinnedButtons = if (actionsOnly) (if (readingPdf) 0 else 1) + (if (editor.hasPdf) 1 else 0) else 0,
+        collapsed = if (actionsOnly) null else ({ expand ->
+            ToolbarIcon(
+                toolIcons[editor.tool] ?: NotesTakingIcons.edit,
+                stringResource(editor.tool.labelRes),
+                active = true,
+                reportSelection = true,
+                onClick = expand,
+            )
+            val selectedInk = editor.toolbarColors.getOrNull(editor.activeColorIndex)
+            if (selectedInk != null) Swatch(selectedInk.toComposeColor(), active = true, ink = selectedInk, onClick = expand)
+            PagedCanvasQuickAccess(editor, onInsertImage, onImportTemplate, null, showPageActions = false)
+        }),
+        pinnedButtons = if (actionsOnly) (if (readingPdf) 0 else 1) + (if (editor.hasPdf) 1 else 0) + (if (!headerChromeVisible && onClosePane != null) 1 else 0) else 0,
         trailing = if (actionsOnly) null else ({ PagedCanvasQuickAccess(editor, onInsertImage, onImportTemplate, null, showPageActions = false) }),
         pinned = {
-            if (actionsOnly && !readingPdf) PinnedPageInsertion(editor)
-            if (actionsOnly && editor.hasPdf) PdfModeButton(editor)
-            if (actionsOnly && !headerChromeVisible) onClosePane?.let { ClosePaneButton(it) }
+            if (actionsOnly) {
+                if (!readingPdf) PinnedPageInsertion(editor)
+                if (editor.hasPdf) PdfModeButton(editor)
+                if (!headerChromeVisible) onClosePane?.let { ClosePaneButton(it) }
+            }
         },
     ) {
         // Preserve saved custom visibility and ordering within each independent toolbar.

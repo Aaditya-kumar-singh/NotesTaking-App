@@ -24,7 +24,11 @@ Both local builds and GitHub Actions builds read identical public trust pins fro
 
 ## Version History
 
-### `v0.2.2` (`versionCode = 4`) — Editor toolbar separation
+### `v0.2.3` (`versionCode = 5`) — Two editor toolbars
+- Retains the compact, accessible drawing-tool drawer and pane-close behavior alongside the separate note-action toolbar.
+- Supersedes the v0.2.2 candidate, which failed two toolbar accessibility source-contract tests.
+
+### `v0.2.2` (`versionCode = 4`) — Editor toolbar separation (unpublished candidate)
 - Separates note/page actions into their own docked strip and keeps drawing controls in the customizable tool strip.
 - Retains the existing document format, saved tool preferences and permanent updater trust pins.
 
