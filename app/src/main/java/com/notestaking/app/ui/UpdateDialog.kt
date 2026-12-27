@@ -74,8 +74,8 @@ fun UpdateDialog() {
     val accent = palette.accent.toComposeColor()
     val textColor = palette.text.toComposeColor()
     val dimColor = palette.textDim.toComposeColor()
-    val surfaceColor = palette.chromeBackground.toComposeColor()
-    val dividerColor = palette.chromeBorder.toComposeColor()
+    val surfaceColor = palette.panel.toComposeColor()
+    val dividerColor = palette.border.toComposeColor()
 
     Dialog(
         onDismissRequest = { if (snapshot.isDismissible) controller.dismissDialog() },
@@ -361,7 +361,7 @@ private fun UpdateActionButtons(
                     text = if (snapshot.phase == UpdatePhase.AVAILABLE || snapshot.phase == UpdatePhase.READY) {
                         stringResource(R.string.update_action_later)
                     } else {
-                        stringResource(R.string.close)
+                        stringResource(R.string.update_action_close)
                     },
                 )
             }

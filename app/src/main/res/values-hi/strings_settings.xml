@@ -157,6 +157,7 @@
     <string name="update_action_confirm_install">इंस्टॉलेशन की पुष्टि करें</string>
     <string name="update_action_cancel_session">इंस्टॉलेशन सत्र रद्द करें</string>
     <string name="update_action_later">बाद में याद दिलाएँ</string>
+    <string name="update_action_close">बंद करें</string>
     <string name="update_title_check">ऐप अपडेट</string>
     <string name="update_title_disabled">अपडेट कॉन्फ़िगर नहीं हैं</string>
     <string name="update_title_checking">अपडेट जाँचे जा रहे हैं</string>

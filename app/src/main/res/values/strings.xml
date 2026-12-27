@@ -1300,6 +1300,7 @@
     <string name="update_action_confirm_install">Confirm installation</string>
     <string name="update_action_cancel_session">Cancel installation session</string>
     <string name="update_action_later">Remind me later</string>
+    <string name="update_action_close">Close</string>
     <string name="update_title_check">App updates</string>
     <string name="update_title_disabled">Updates not configured</string>
     <string name="update_title_checking">Checking for updates</string>
