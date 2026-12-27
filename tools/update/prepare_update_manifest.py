@@ -28,6 +28,7 @@ import base64
 import datetime as dt
 import hashlib
 import json
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -43,9 +44,16 @@ def sha256_file(path: Path) -> tuple[str, int]:
     return digest.hexdigest(), total
 
 
+def key_passin_args() -> list[str]:
+    # Do not expose the offline key passphrase in command arguments.
+    if os.environ.get("NT_MANIFEST_PASS"):
+        return ["-passin", "env:NT_MANIFEST_PASS"]
+    return []
+
+
 def derive_spki_der(private_key: Path) -> bytes:
     proc = subprocess.run(
-        ["openssl", "pkey", "-in", str(private_key), "-pubout", "-outform", "DER"],
+        ["openssl", "pkey", "-in", str(private_key), *key_passin_args(), "-pubout", "-outform", "DER"],
         check=True,
         capture_output=True,
     )
@@ -58,7 +66,7 @@ def sign_es256_der(private_key: Path, payload: bytes) -> bytes:
         tmp_path = Path(tmp.name)
     try:
         proc = subprocess.run(
-            ["openssl", "dgst", "-sha256", "-sign", str(private_key), str(tmp_path)],
+            ["openssl", "dgst", "-sha256", "-sign", str(private_key), *key_passin_args(), str(tmp_path)],
             check=True,
             capture_output=True,
         )

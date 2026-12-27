@@ -30,6 +30,8 @@ Both local Gradle builds and GitHub Actions builds read the same checked-in publ
 
 ## 2. Publishing Each Release
 
+For an encrypted offline manifest private key, set `NT_MANIFEST_PASS` in your local process environment before invoking the manifest generator. It is passed to OpenSSL through the environment, not in the command line. Never commit the private key, passphrase, APK keystore or `keystore.properties`. Keep an independently recoverable encrypted backup of both keys and their credentials. Build production from a release branch/tag with the same public pins; debug APKs use a different app ID and cannot update to the production package in place.
+
 1. Bump `versionCode` and `versionName` in `app/build.gradle.kts`, tag `v<versionName>`, and run **Signed Android Release** (`.github/workflows/android-release.yml`)—or build locally with the same `keystore.properties`.
    - The workflow verifies `app/updater-trust.properties` matches `ANDROID_RELEASE_CERT_SHA256` and attaches `app-release.apk`, `app.apk`, and `app-release.apk.sha256`.
 2. Generate and sign `channels/production.json` from the signed APK:

@@ -24,7 +24,12 @@ Both local builds and GitHub Actions builds read identical public trust pins fro
 
 ## Version History
 
-### `v0.2.0` (`versionCode = 2`) — Release Branch (`release/v0.2.0`)
+### `v0.2.1` (`versionCode = 3`) — First production signing candidate
+- Adds the permanent NotesTaking production APK certificate and manifest public key shared by local and GitHub builds.
+- Builds on the full v0.2.0 integration; retains the existing v0.2.0 tag without rewriting history.
+- Previous debug APKs use a different package (`com.notestaking.app.debug`); export and import existing notes when moving to the production app.
+
+### `v0.2.0` (`versionCode = 2`) — Release Branch (`release/v0.2.0`), unsigned release not published
 - **In-App Signed APK Updater:** Native Kotlin + Jetpack Compose update system with ECDSA P-256 manifest verification, SHA-256 + signing-certificate APK verification, resumable downloads, unsaved-notes install guard, mandatory partial-rollout protection, and instant + polling PackageInstaller callback recovery.
 - **All-in-One Compressed APK Pipeline:** Deflate-9 / Zopfli APK recompression (`tools/ci/compress_apk.py`), `zipalign -p 4`, R8 optimized resource shrinking, PNG crunching, release `Log.v/d/i` stripping, LLD identical code folding (`-Wl,--icf=safe`), and automated CI size breakdown (`tools/ci/analyze_apk_size.py`).
 - **Redmi Tab & Tablet Compatibility:** `GlWetPad` front-buffer fallback, `MsaaConfigChooser` ES3 → ES2 → minimal EGL fallback, combined touchscreen/stylus finger-draw default, and verified 16 KB ELF alignment on all 64-bit native libraries.
