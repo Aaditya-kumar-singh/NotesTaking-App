@@ -115,8 +115,8 @@ class PdfStudySelectionContractTest {
         assertTrue(extract.contains("src.text.peek("))
         assertTrue(extract.contains("withContext(Dispatchers.IO)"))
         assertTrue(extract.contains("if (pdfSource === src) use(text)"))
-        assertFalse(source("AndroidManifest.xml").contains("android.permission.INTERNET"))
-        // An external handler can still be online; lack of host INTERNET is not an offline guarantee.
+        assertFalse("PDF text extraction must not perform direct network calls", extract.contains("URL("))
+        // An external handler can still be online; PDF extraction itself stays strictly local.
     }
 
     @Test

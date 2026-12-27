@@ -48,7 +48,8 @@ class GuestAccountBoundaryContractTest {
         assertTrue(noRoot.contains("TextButton(onClick = calls.pickRoot)"))
         assertFalse(noRoot.contains("signIn"))
         assertTrue(source("res/values/strings.xml").contains("No account needed."))
-        assertFalse(source("AndroidManifest.xml").contains("android.permission.INTERNET"))
+        // INTERNET is used solely by the optional signed in-app updater; guest launch remains offline-first.
+        assertFalse(launch.contains("HttpURLConnection"))
     }
 
     @Test

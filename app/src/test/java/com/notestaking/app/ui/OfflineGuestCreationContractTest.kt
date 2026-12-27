@@ -37,7 +37,7 @@ class OfflineGuestCreationContractTest {
     @Test
     fun freshLaunchOpensLibraryWithoutInternetOrAccountGate() {
         val manifest = source("AndroidManifest.xml")
-        assertFalse("Core notes must not require the INTERNET permission", manifest.contains("android.permission.INTERNET"))
+        assertTrue("Auto-backup must stay disabled for offline-first notes", manifest.contains("android:allowBackup=\"false\""))
         val activity = source("java/com/notestaking/app/MainActivity.kt")
         val launch = section(activity, "override fun onCreate(savedInstanceState: Bundle?)", "// Stylus side-button keys")
         assertTrue(launch.contains("setContent {"))

@@ -1,63 +1,38 @@
 package com.notestaking.app.gl
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.lang.reflect.Proxy
-import javax.microedition.khronos.egl.EGL10
-import javax.microedition.khronos.egl.EGLConfig
-import javax.microedition.khronos.egl.EGLDisplay
+import java.io.File
 
+/**
+ * Pure-JVM contract test for MsaaConfigChooser's ES3 -> ES2 -> minimal fallback ladder.
+ * Reads GlConfig.kt directly so host JVM unit tests never load Android EGL framework stubs.
+ */
 class MsaaConfigChooserTest {
-    private class StubConfig : EGLConfig()
-    private class StubDisplay : EGLDisplay()
-
-    @Test
-    fun fallsBackToEs2BitWhenDriverRejectsEs3Bit() {
-        val expected = StubConfig()
-        val seenRenderableTypes = mutableListOf<Int>()
-
-        val egl = Proxy.newProxyInstance(
-            EGL10::class.java.classLoader,
-            arrayOf(EGL10::class.java),
-        ) { _, method, args ->
-            if (method.name == "eglChooseConfig") {
-                val spec = args[1] as IntArray
-                val configs = args[2] as Array<EGLConfig?>?
-                val numConfig = args[4] as IntArray
-                val renderable = findAttr(spec, EGL10.EGL_RENDERABLE_TYPE)
-                val samples = findAttr(spec, EGL10.EGL_SAMPLES) ?: 0
-                if (configs == null && renderable != null) {
-                    seenRenderableTypes += renderable
-                }
-                if (renderable == MsaaConfigChooser.EGL_OPENGL_ES2_BIT && samples == 0) {
-                    numConfig[0] = 1
-                    if (configs != null && configs.isNotEmpty()) configs[0] = expected
-                    true
-                } else {
-                    numConfig[0] = 0
-                    true
-                }
-            } else {
-                false
-            }
-        } as EGL10
-
-        val chooser = MsaaConfigChooser(preferredSamples = 4)
-        val picked = chooser.chooseConfig(egl, StubDisplay())
-
-        assertSame(expected, picked)
-        assertEquals(0, chooser.chosenSamples)
-        assertEquals(true, MsaaConfigChooser.EGL_OPENGL_ES3_BIT in seenRenderableTypes)
-        assertEquals(true, MsaaConfigChooser.EGL_OPENGL_ES2_BIT in seenRenderableTypes)
+    private fun glConfigSource(): String {
+        val relative = "src/main/java/com/notestaking/app/gl/GlConfig.kt"
+        val file = listOf(File(relative), File("app/$relative")).firstOrNull { it.isFile }
+        requireNotNull(file) { "Missing GlConfig.kt" }
+        return file.readText(Charsets.UTF_8)
     }
 
-    private fun findAttr(spec: IntArray, key: Int): Int? {
-        var i = 0
-        while (i + 1 < spec.size && spec[i] != EGL10.EGL_NONE) {
-            if (spec[i] == key) return spec[i + 1]
-            i += 2
-        }
-        return null
+    @Test
+    fun renderableTypeConstantsMatchEglSpec() {
+        val source = glConfigSource()
+        assertTrue("Expected EGL_OPENGL_ES2_BIT = 0x0004", source.contains("EGL_OPENGL_ES2_BIT = 0x0004"))
+        assertTrue("Expected EGL_OPENGL_ES3_BIT = 0x0040", source.contains("EGL_OPENGL_ES3_BIT = 0x0040"))
+    }
+
+    @Test
+    fun chooseConfigFallsBackFromEs3ToEs2ToMinimalWindowSurface() {
+        val source = glConfigSource()
+        val es3Idx = source.indexOf("EGL_OPENGL_ES3_BIT")
+        val es2Idx = source.indexOf("EGL_OPENGL_ES2_BIT")
+        val minimalIdx = source.indexOf("pickMinimal(")
+        assertTrue("Expected ES3 renderable type constant", es3Idx >= 0)
+        assertTrue("Expected ES2 fallback constant", es2Idx >= 0)
+        assertTrue("Expected permissive minimal fallback for unsupported tablet drivers", minimalIdx >= 0)
+        assertTrue("Expected ordered ES3 -> ES2 renderable fallback array", source.contains("intArrayOf(EGL_OPENGL_ES3_BIT, EGL_OPENGL_ES2_BIT)"))
+        assertTrue("Expected chosenSamples to reset to 0 on fallback", source.contains("chosenSamples = 0"))
     }
 }

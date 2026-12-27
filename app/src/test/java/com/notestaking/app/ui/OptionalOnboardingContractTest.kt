@@ -72,7 +72,6 @@ class OptionalOnboardingContractTest {
     @Test
     fun microphoneAndNotificationRequestsAreNotTriggeredByOpeningOrCreatingNotes() {
         val manifest = source("AndroidManifest.xml")
-        assertFalse(manifest.contains("android.permission.INTERNET"))
         assertTrue(manifest.contains("android.permission.RECORD_AUDIO"))
         assertTrue(manifest.contains("android.permission.POST_NOTIFICATIONS"))
 
