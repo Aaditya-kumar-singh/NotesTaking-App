@@ -145,18 +145,55 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Create draft GitHub Release
+      - name: Create draft GitHub Release with artifact descriptions and version list
         if: ${{ inputs.create_draft_release }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/app.apk
+          OUT=app/build/outputs/apk/release
+          cp "$OUT/app-release.apk" "$OUT/app.apk"
+          VER_NAME="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
+          VER_CODE="$(sed -n 's/.*versionCode = \([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -n1)"
+          SHA256="$(sha256sum "$OUT/app-release.apk" | awk '{print $1}')"
+          SIZE_MB="$(awk -v b="$(stat -c%s "$OUT/app-release.apk")" 'BEGIN { printf "%.2f MB", b / 1048576 }')"
+          cat > "$OUT/release-notes.md" <<EOF
+          ## NotesTaking App ${RELEASE_TAG} (versionCode ${VER_CODE})
+
+          All-in-one compressed universal APK supporting \`arm64-v8a\`, \`armeabi-v7a\`, and \`x86_64\` (Android 8.0+ / API 26+, 16 KB page-aligned native libraries).
+
+          ### Artifacts
+          | File | Size | Description |
+          | --- | --- | --- |
+          | \`app-release.apk\` | ${SIZE_MB} | Direct install all-in-one universal APK (R8 shrunk, Deflate-9/Zopfli compressed, \`zipalign -p 4\` aligned, signed) |
+          | \`app.apk\` | ${SIZE_MB} | Canonical in-app auto-updater asset (identical to \`app-release.apk\`) |
+          | \`app-release.apk.sha256\` | — | SHA-256 checksum: \`${SHA256}\` |
+
+          ### Auto-Update Channel (\`main\` Branch)
+          - Production manifest URL: \`https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/channels/production.json\`
+          - Update command after publishing this release:
+            \`\`\`bash
+            python3 tools/update/prepare_update_manifest.py \\
+              --apk app-release.apk \\
+              --version-code ${VER_CODE} \\
+              --version-name ${VER_NAME} \\
+              --min-supported 1 \\
+              --revision 1 \\
+              --cert-sha256 ${APPROVED_CERT_SHA256} \\
+              --private-key manifest-signing-private.pem \\
+              --output channels/production.json
+            \`\`\`
+
+          ### Highlights & Version History
+          See [RELEASES.md](https://github.com/${GITHUB_REPOSITORY}/blob/${RELEASE_TAG}/RELEASES.md) for the complete version list and changelog.
+          EOF
+          sed -i 's/^          //' "$OUT/release-notes.md"
           gh release create "$RELEASE_TAG" \
-            app/build/outputs/apk/release/app-release.apk \
-            app/build/outputs/apk/release/app.apk \
-            app/build/outputs/apk/release/app-release.apk.sha256 \
-            --draft --verify-tag --generate-notes \
+            "$OUT/app-release.apk" \
+            "$OUT/app.apk" \
+            "$OUT/app-release.apk.sha256" \
+            --draft --verify-tag \
+            --notes-file "$OUT/release-notes.md" \
             --title "NotesTaking App $RELEASE_TAG"
 
       - name: Remove signing material from the runner

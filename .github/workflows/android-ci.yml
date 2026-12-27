@@ -53,8 +53,8 @@ jobs:
     timeout-minutes: 120
     env:
       GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx3g -Dorg.gradle.workers.max=2 -Dkotlin.compiler.execution.strategy=in-process"
-      # QA device-test branches build all supported ABIs; regular feature branches default to ARM64.
-      CI_ARM64_ONLY: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/qa/') && !inputs.full_abis }}
+      # main, release/*, and qa/* branches build all 3 ABIs (all-in-one APK); feature branches default to ARM64.
+      CI_ARM64_ONLY: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/release/') && !startsWith(github.ref, 'refs/heads/qa/') && !inputs.full_abis }}
     steps:
       - name: Check out code
         uses: actions/checkout@v7
@@ -148,13 +148,36 @@ jobs:
           python3 tools/ci/analyze_apk_size.py \
             --apk app/build/outputs/apk/debug/app-debug.apk \
             --github-summary
+          OUT=app/build/outputs/apk/debug
+          VER_NAME="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n1)"
+          VER_CODE="$(sed -n 's/.*versionCode = \([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -n1)"
+          SHA256="$(sha256sum "$OUT/app-debug.apk" | awk '{print $1}')"
+          SIZE_BYTES="$(stat -c%s "$OUT/app-debug.apk")"
+          ABIS="$( [[ "$CI_ARM64_ONLY" == "true" ]] && echo 'arm64-v8a' || echo 'arm64-v8a, armeabi-v7a, x86_64 (all-in-one)' )"
+          printf '%s  app-debug.apk\n' "$SHA256" > "$OUT/app-debug.apk.sha256"
+          {
+            echo "# NotesTaking App CI Artifact (v${VER_NAME}, versionCode ${VER_CODE})"
+            echo ""
+            echo "- **Branch:** ${GITHUB_REF_NAME}"
+            echo "- **Commit:** ${GITHUB_SHA}"
+            echo "- **Build Run:** #${GITHUB_RUN_NUMBER}"
+            echo "- **Package:** com.notestaking.app.debug"
+            echo "- **ABIs:** ${ABIS}"
+            echo "- **Size:** ${SIZE_BYTES} bytes"
+            echo "- **SHA-256:** \`${SHA256}\`"
+            echo "- **Auto-Update Main Channel:** \`channels/production.json\` on \`main\`"
+          } > "$OUT/RELEASE-ARTIFACT-INFO.md"
+          cat "$OUT/RELEASE-ARTIFACT-INFO.md" >> "$GITHUB_STEP_SUMMARY"
         shell: bash
 
-      - name: Upload installable debug APK
+      - name: Upload installable APK, checksum, and artifact description
         uses: actions/upload-artifact@v7
         with:
           name: NotesTakingApp-debug-${{ steps.abi_mode.outputs.arm64_only == 'true' && 'arm64' || 'all-abis' }}-${{ github.run_number }}
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/app-debug.apk.sha256
+            app/build/outputs/apk/debug/RELEASE-ARTIFACT-INFO.md
           if-no-files-found: error
           retention-days: 14
 
