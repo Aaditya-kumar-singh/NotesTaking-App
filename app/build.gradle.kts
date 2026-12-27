@@ -38,38 +38,23 @@ android {
     // Pinned toolchain for the vendored native builds (F-Droid reproducibility).
     ndkVersion = "27.0.12077973"
 
-    val enableAbiSplits = providers.gradleProperty("enableAbiSplits").orNull == "true"
-
     defaultConfig {
         applicationId = "com.notestaking.app"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-        if (!enableAbiSplits) {
-            ndk {
-                // CI may build ARM64 alone for faster PR checks; all other builds retain every ABI.
-                abiFilters += if (providers.gradleProperty("ciArm64Only").orNull == "true") {
-                    listOf("arm64-v8a")
-                } else {
-                    listOf("arm64-v8a", "armeabi-v7a", "x86_64")
-                }
+        ndk {
+            // CI may build ARM64 alone for faster PR checks; all other builds ship a single all-in-one APK.
+            abiFilters += if (providers.gradleProperty("ciArm64Only").orNull == "true") {
+                listOf("arm64-v8a")
+            } else {
+                listOf("arm64-v8a", "armeabi-v7a", "x86_64")
             }
         }
         externalNativeBuild {
             cmake {
                 arguments += "-DANDROID_STL=c++_static"
-            }
-        }
-    }
-
-    if (enableAbiSplits) {
-        splits {
-            abi {
-                isEnable = true
-                reset()
-                include("arm64-v8a", "armeabi-v7a", "x86_64")
-                isUniversalApk = true
             }
         }
     }
@@ -145,6 +130,7 @@ android {
             // non-reproducible artefact, the baseline profile, is dropped below (see ArtProfile).
             isMinifyEnabled = true
             isShrinkResources = true
+            isCrunchPngs = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

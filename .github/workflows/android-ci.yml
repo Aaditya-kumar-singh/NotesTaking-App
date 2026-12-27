@@ -44,7 +44,7 @@ jobs:
         run: python3 tools/ci/check_backup_privacy.py
 
       - name: Check support scripts
-        run: python3 -m py_compile tools/ci/check_project.py tools/ci/verify_apk.py tools/ci/analyze_apk_size.py tools/ci/check_backup_privacy.py tools/update/prepare_update_manifest.py
+        run: python3 -m py_compile tools/ci/check_project.py tools/ci/verify_apk.py tools/ci/analyze_apk_size.py tools/ci/compress_apk.py tools/ci/check_backup_privacy.py tools/update/prepare_update_manifest.py
 
   build-debug:
     name: JDK 17 / tests / lint / debug APK

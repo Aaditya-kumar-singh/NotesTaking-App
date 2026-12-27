@@ -93,62 +93,47 @@ jobs:
             "$ANDROID_KEYSTORE_PASSWORD" "$ANDROID_KEY_ALIAS" "$ANDROID_KEY_PASSWORD" \
             > keystore.properties
 
-      - name: Unit tests, release lint, and slim per-ABI + universal release APKs
+      - name: Unit tests, release lint, and all-in-one release APK
         shell: bash
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace --max-workers=2 \
-            -PenableAbiSplits=true \
             :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
 
-      - name: Validate packages, JNI libraries, APK signatures, and size breakdown
+      - name: Max-compress, align, and re-sign all-in-one APK
         shell: bash
         run: |
-          OUT=app/build/outputs/apk/release
+          APK=app/build/outputs/apk/release/app-release.apk
+          python3 tools/ci/compress_apk.py \
+            --apk "$APK" \
+            --keystore-properties keystore.properties \
+            --zipalign "$ANDROID_SDK_ROOT/build-tools/36.0.0/zipalign" \
+            --apksigner "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner"
+
+      - name: Validate package, JNI libraries, APK signature, and size breakdown
+        shell: bash
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          python3 tools/ci/verify_apk.py \
+            --apk "$APK" \
+            --package com.notestaking.app \
+            --aapt "$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt"
+          cert_report="$("$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK")"
+          printf '%s\n' "$cert_report"
+          # Exactly one signing certificate must match the separately approved production key.
+          actual="$(printf '%s\n' "$cert_report" | sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p')"
           expected="${APPROVED_CERT_SHA256//:/}"
+          if [[ ! "${actual,,}" =~ ^[0-9a-f]{64}$ || "${actual,,}" != "${expected,,}" ]]; then
+            echo "::error::APK signature does not match the approved release certificate, or has multiple signers."
+            exit 1
+          fi
           pinned_cert="$(sed -n 's/^updater\.production\.certSha256=//p' app/updater-trust.properties | tr -d ':\r\n ' | tr '[:upper:]' '[:lower:]')"
           if [[ -n "$pinned_cert" && "$pinned_cert" != "${expected,,}" ]]; then
             echo "::error::app/updater-trust.properties production certSha256 does not match ANDROID_RELEASE_CERT_SHA256."
             exit 1
           fi
-
-          verify_signed_apk() {
-            local apk_path="$1"
-            shift
-            python3 tools/ci/verify_apk.py \
-              --apk "$apk_path" \
-              --package com.notestaking.app \
-              --aapt "$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt" \
-              "$@"
-            local cert_report
-            cert_report="$("$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk_path")"
-            local actual
-            actual="$(printf '%s\n' "$cert_report" | sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p')"
-            if [[ ! "${actual,,}" =~ ^[0-9a-f]{64}$ || "${actual,,}" != "${expected,,}" ]]; then
-              echo "::error::APK signature for $apk_path does not match the approved release certificate."
-              exit 1
-            fi
-          }
-
-          verify_signed_apk "$OUT/app-universal-release.apk"
-          verify_signed_apk "$OUT/app-arm64-v8a-release.apk" --abi arm64-v8a
-          verify_signed_apk "$OUT/app-armeabi-v7a-release.apk" --abi armeabi-v7a
-          verify_signed_apk "$OUT/app-x86_64-release.apk" --abi x86_64
-
-          cp "$OUT/app-universal-release.apk" "$OUT/app-release.apk"
-          cp "$OUT/app-universal-release.apk" "$OUT/app.apk"
-          cp "$OUT/app-arm64-v8a-release.apk" "$OUT/app-arm64-v8a.apk"
-          cp "$OUT/app-armeabi-v7a-release.apk" "$OUT/app-armeabi-v7a.apk"
-          cp "$OUT/app-x86_64-release.apk" "$OUT/app-x86_64.apk"
-
-          python3 tools/ci/analyze_apk_size.py \
-            --apk "$OUT/app-arm64-v8a.apk" \
-            --apk "$OUT/app-armeabi-v7a.apk" \
-            --apk "$OUT/app-x86_64.apk" \
-            --apk "$OUT/app.apk" \
-            --github-summary
-
-          (cd "$OUT" && sha256sum app-release.apk app.apk app-arm64-v8a.apk app-armeabi-v7a.apk app-x86_64.apk > app-release.apk.sha256)
+          python3 tools/ci/analyze_apk_size.py --apk "$APK" --github-summary
+          (cd app/build/outputs/apk/release && sha256sum app-release.apk > app-release.apk.sha256)
 
       - name: Upload signed release for review
         uses: actions/upload-artifact@v7
@@ -156,10 +141,6 @@ jobs:
           name: NotesTakingApp-signed-${{ inputs.tag }}
           path: |
             app/build/outputs/apk/release/app-release.apk
-            app/build/outputs/apk/release/app.apk
-            app/build/outputs/apk/release/app-arm64-v8a.apk
-            app/build/outputs/apk/release/app-armeabi-v7a.apk
-            app/build/outputs/apk/release/app-x86_64.apk
             app/build/outputs/apk/release/app-release.apk.sha256
           if-no-files-found: error
           retention-days: 30
@@ -170,14 +151,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          OUT=app/build/outputs/apk/release
+          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/app.apk
           gh release create "$RELEASE_TAG" \
-            "$OUT/app-release.apk" \
-            "$OUT/app.apk" \
-            "$OUT/app-arm64-v8a.apk" \
-            "$OUT/app-armeabi-v7a.apk" \
-            "$OUT/app-x86_64.apk" \
-            "$OUT/app-release.apk.sha256" \
+            app/build/outputs/apk/release/app-release.apk \
+            app/build/outputs/apk/release/app.apk \
+            app/build/outputs/apk/release/app-release.apk.sha256 \
             --draft --verify-tag --generate-notes \
             --title "NotesTaking App $RELEASE_TAG"
 
