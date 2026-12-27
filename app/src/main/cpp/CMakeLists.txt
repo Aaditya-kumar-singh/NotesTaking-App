@@ -5,8 +5,8 @@ project(notestakingts C CXX)
 
 # No build-id note: it hashes the pre-strip output (build paths included), so it
 # varies across build hosts and breaks F-Droid's reproducible-build verification.
-# max-page-size=16384 keeps the libs loadable on 16 KB page-size devices.
-set(NOTESTAKING_LINK_OPTIONS -Wl,--gc-sections -Wl,--build-id=none -Wl,-z,max-page-size=16384)
+# Use the NDK r27 linker settings for 16 KiB Android memory pages.
+set(NOTESTAKING_LINK_OPTIONS -Wl,--gc-sections -Wl,--build-id=none -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384)
 
 set(GRAMMAR_SOURCES
     grammars/asm/parser.c

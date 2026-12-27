@@ -21,6 +21,12 @@ import android.view.SurfaceView
 import com.notestaking.app.core.infinite.MeshPart
 import java.util.concurrent.atomic.AtomicBoolean
 
+internal fun supportsFrontBuffer(extensions: String?): Boolean {
+    val names = extensions.orEmpty().split(' ')
+    return "EGL_KHR_mutable_render_buffer" in names &&
+        "EGL_ANDROID_front_buffer_auto_refresh" in names
+}
+
 /**
  * The surface wet ink is drawn into while the pen is down, in the buffer the panel is scanning out.
  *
@@ -261,7 +267,7 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
             releaseGen++
             covered = false
             clearSurface()
-            setAutoRefresh(true)
+            if (!ready || !setAutoRefresh(true)) return@post
             // Shown before there is ink rather than after: the compositor latches this at the next
             // refresh, and the first present has landed in the buffer well before that.
             setLayerVisible(true)
@@ -432,7 +438,7 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
      */
     fun standDown(then: () -> Unit) {
         ink.forgetFrozen()
-        if (!showing) return then()
+        if (!ready || !showing) return then()
         post {
             val gen = ++releaseGen
             Choreographer.getInstance().postFrameCallback {
@@ -492,6 +498,9 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         if (eglDisplay == EGL14.EGL_NO_DISPLAY) return fail("no display")
         val version = IntArray(2)
         if (!EGL14.eglInitialize(eglDisplay, version, 0, version, 1)) return fail("eglInitialize")
+        if (!supportsFrontBuffer(EGL14.eglQueryString(eglDisplay, EGL14.EGL_EXTENSIONS))) {
+            return fail("missing mutable buffer or auto refresh extension")
+        }
         val config = chooseConfig() ?: return fail("no mutable-render-buffer config")
         eglConfig = config
         eglContext = EGL14.eglCreateContext(
@@ -519,9 +528,10 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         // leaves the compositor showing a buffer this is no longer writing to, so the mode stays
         // and only the refresh is switched.
         enterSingleBuffer()
-        setAutoRefresh(false)
+        if (!single || !setAutoRefresh(false)) return
         measureSurface()
-        ready = single
+        if (surfaceW <= 0 || surfaceH <= 0) return fail("invalid surface dimensions")
+        ready = true
     }
 
     /** What the buffer actually is, which is the frame every present and its y flip are in. */
@@ -652,18 +662,21 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         }
         // Before the transition swap, not after: set afterwards the compositor never looks at the
         // layer again and every write lands in a buffer nobody reads.
-        EGL14.eglSurfaceAttrib(eglDisplay, eglSurface, EGL_FRONT_BUFFER_AUTO_REFRESH, 1)
+        if (!EGL14.eglSurfaceAttrib(eglDisplay, eglSurface, EGL_FRONT_BUFFER_AUTO_REFRESH, 1)) {
+            return fail("initial auto refresh: ${EGL14.eglGetError()}")
+        }
         GLES30.glClearColor(0f, 0f, 0f, 0f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
-        EGL14.eglSwapBuffers(eglDisplay, eglSurface)
+        if (!EGL14.eglSwapBuffers(eglDisplay, eglSurface)) {
+            return fail("transition swap: ${EGL14.eglGetError()}")
+        }
         val mode = IntArray(1)
-        EGL14.eglQuerySurface(eglDisplay, eglSurface, EGL_RENDER_BUFFER, mode, 0)
-        single = mode[0] == EGL_SINGLE_BUFFER
-        Log.i(
-            TAG,
-            "wet pad front buffer: asked single, got " +
-                if (single) "SINGLE" else "BACK (0x%x)".format(mode[0]),
-        )
+        if (!EGL14.eglQuerySurface(eglDisplay, eglSurface, EGL_RENDER_BUFFER, mode, 0)) {
+            return fail("query render buffer: ${EGL14.eglGetError()}")
+        }
+        if (mode[0] != EGL_SINGLE_BUFFER) return fail("driver kept render buffer mode ${mode[0]}")
+        single = true
+        Log.i(TAG, "wet pad front buffer: SINGLE")
     }
 
     /**
@@ -672,10 +685,15 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
      * On is what makes a front buffer visible at all; off is what lets the display pipeline idle
      * between strokes, since a shared buffer nobody refreshes is a layer nobody composites.
      */
-    private fun setAutoRefresh(on: Boolean) {
-        if (eglSurface == EGL14.EGL_NO_SURFACE || !single) return
-        EGL14.eglSurfaceAttrib(eglDisplay, eglSurface, EGL_FRONT_BUFFER_AUTO_REFRESH, if (on) 1 else 0)
+    private fun setAutoRefresh(on: Boolean): Boolean {
+        if (eglSurface == EGL14.EGL_NO_SURFACE || !single) return false
+        val value = if (on) 1 else 0
+        if (!EGL14.eglSurfaceAttrib(eglDisplay, eglSurface, EGL_FRONT_BUFFER_AUTO_REFRESH, value)) {
+            fail("auto refresh $on: ${EGL14.eglGetError()}")
+            return false
+        }
         frontBuffered = on
+        return true
     }
 
     private fun destroyEgl() {
@@ -718,7 +736,15 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
     private var sinceNs = 0L
 
     private fun fail(what: String) {
-        Log.e(TAG, "wet pad unavailable: $what")
+        ready = false
+        frontBuffered = false
+        Log.w(TAG, "wet pad unavailable: $what")
+        // Retire this SurfaceView through surfaceDestroyed so the host resumes ordinary ink.
+        // A delayed error from an old thread must never retire a replacement surface.
+        val owner = Thread.currentThread()
+        mainHandler.post {
+            if (thread === owner && !ready) visibility = GONE
+        }
     }
 
 

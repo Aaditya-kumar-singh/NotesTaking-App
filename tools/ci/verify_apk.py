@@ -5,10 +5,38 @@ Designed to run after an Android build on GitHub Actions with Android build-tool
 """
 import argparse
 import re
+import struct
 import subprocess
 import sys
 import zipfile
 from pathlib import Path
+
+
+def check_elf_alignment(library, name):
+    """Check 64-bit Android ELF load segments, independent of ZIP compression."""
+    header = library.read(64)
+    if len(header) != 64 or header[:6] != b"\x7fELF\x02\x01":
+        raise SystemExit(f"{name}: expected a little-endian ELF64 library")
+    offset = struct.unpack_from("<Q", header, 32)[0]
+    entry_size, count = struct.unpack_from("<HH", header, 54)
+    if entry_size != 56 or not 0 < count < 65535:
+        raise SystemExit(f"{name}: invalid ELF program header table")
+    library.seek(offset)
+    found = False
+    for index in range(count):
+        entry = library.read(entry_size)
+        if len(entry) != entry_size:
+            raise SystemExit(f"{name}: truncated ELF program header")
+        kind, _, file_offset, address, _, _, _, alignment = struct.unpack("<II6Q", entry)
+        if kind != 1:  # PT_LOAD
+            continue
+        found = True
+        if (alignment < 16384 or alignment & (alignment - 1)
+                or (address - file_offset) % 16384):
+            raise SystemExit(f"{name}: LOAD {index} incompatible with 16 KiB pages")
+    if not found:
+        raise SystemExit(f"{name}: no ELF load segments")
+
 
 def main():
     parser = argparse.ArgumentParser()
@@ -43,6 +71,10 @@ def main():
         if packaged_abis != set(expected_abis):
             raise SystemExit(f"Unexpected native ABI set: {sorted(packaged_abis)}; "
                              f"expected {sorted(set(expected_abis))}")
+        for name in sorted(files):
+            if name.startswith(("lib/arm64-v8a/", "lib/x86_64/")) and name.endswith(".so"):
+                with z.open(name) as library:
+                    check_elf_alignment(library, name)
         if "classes.dex" not in files:
             raise SystemExit("APK is missing classes.dex")
 
