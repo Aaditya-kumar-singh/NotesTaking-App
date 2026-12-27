@@ -23,9 +23,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import com.notestaking.app.platform.update.UpdatePhase
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
@@ -85,6 +89,35 @@ fun AboutPane() {
                         Icon(NotesTakingIcons.copy, stringResource(R.string.copy_version),
                             tint = palette.textDim.toComposeColor(), modifier = Modifier.size(14.dp))
                     }
+                }
+            }
+            val updater = LocalAppUpdater.current
+            if (updater != null) {
+                val updateState by updater.state.collectAsState()
+                Spacer(Modifier.height(12.dp))
+                OutlinedButton(onClick = {
+                    if (updateState.phase == UpdatePhase.AVAILABLE ||
+                        updateState.phase == UpdatePhase.REQUIRED ||
+                        updateState.phase == UpdatePhase.READY ||
+                        updateState.phase == UpdatePhase.PERMISSION ||
+                        updateState.phase == UpdatePhase.CONFIRMATION ||
+                        updateState.phase == UpdatePhase.RECOVERY
+                    ) {
+                        updater.openDialog()
+                    } else {
+                        updater.checkForUpdates(manual = true)
+                    }
+                }) {
+                    Text(
+                        text = if (updateState.phase == UpdatePhase.AVAILABLE ||
+                            updateState.phase == UpdatePhase.REQUIRED ||
+                            updateState.phase == UpdatePhase.READY
+                        ) {
+                            stringResource(R.string.update_title_available)
+                        } else {
+                            stringResource(R.string.update_action_check)
+                        },
+                    )
                 }
             }
             Spacer(Modifier.height(24.dp))

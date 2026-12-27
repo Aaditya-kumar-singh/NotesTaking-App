@@ -3,7 +3,6 @@ package com.notestaking.app.platform
 import android.content.Context
 import android.hardware.input.InputManager
 import android.view.InputDevice
-import android.view.MotionEvent
 
 /** Device input-capability probes, used to pick sensible first-run defaults. */
 object DeviceCapabilities {
@@ -38,16 +37,9 @@ object DeviceCapabilities {
         // A paired external pen is a distinct, trustworthy signal on its own.
         if (dev.supportsSource(InputDevice.SOURCE_BLUETOOTH_STYLUS)) return true
         if (!dev.supportsSource(InputDevice.SOURCE_STYLUS)) return false
-        // A standalone stylus device (not the touchscreen itself) is a real digitizer.
-        if (!dev.supportsSource(InputDevice.SOURCE_TOUCHSCREEN)) return true
-        // Otherwise it's the touchscreen advertising stylus in a combined bitmask;
-        // trust it only when a pen-only axis (hover distance / tilt — absent on plain
-        // capacitive panels) backs it up. A digitizer registers those ranges under a
-        // *combined* source (e.g. TOUCHSCREEN | STYLUS), so test the bit rather than
-        // querying getMotionRange(axis, SOURCE_STYLUS), which matches the source exactly.
-        return dev.motionRanges.any { r ->
-            (r.axis == MotionEvent.AXIS_DISTANCE || r.axis == MotionEvent.AXIS_TILT) &&
-                (r.source and InputDevice.SOURCE_STYLUS) == InputDevice.SOURCE_STYLUS
-        }
+        // Only trust a dedicated standalone stylus digitizer (e.g. Samsung S Pen).
+        // Combined TOUCHSCREEN | STYLUS panels (such as Redmi/Xiaomi tablets with an optional
+        // sold-separately pen) must default to finger-draw ON so users without a pen aren't locked out.
+        return !dev.supportsSource(InputDevice.SOURCE_TOUCHSCREEN)
     }
 }

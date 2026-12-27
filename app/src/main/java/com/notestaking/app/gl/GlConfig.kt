@@ -38,27 +38,39 @@ class MsaaConfigChooser(
             }
             add(0)
         }
-        for (samples in ladder) {
-            pick(egl, display, samples, stencil = true)?.let {
-                chosenSamples = samples
-                return it
+        val renderableTypes = intArrayOf(EGL_OPENGL_ES3_BIT, EGL_OPENGL_ES2_BIT)
+        for (renderable in renderableTypes) {
+            for (samples in ladder) {
+                pick(egl, display, samples, stencil = true, renderableType = renderable)?.let {
+                    chosenSamples = samples
+                    if (renderable == EGL_OPENGL_ES2_BIT) {
+                        Log.w(TAG, "EGL_OPENGL_ES3_BIT unavailable; fell back to EGL_OPENGL_ES2_BIT")
+                    }
+                    return it
+                }
             }
-        }
-        // No stencil anywhere is a badly broken driver, but a canvas with plain translucent ink
-        // still beats a black screen, so fall back rather than refuse to start.
-        for (samples in ladder) {
-            pick(egl, display, samples, stencil = false)?.let {
-                chosenSamples = samples
-                Log.w(TAG, "no stencil buffer available; translucent ink will composite naively")
-                return it
+            // No stencil anywhere is a badly broken driver, but a canvas with plain translucent ink
+            // still beats a black screen, so fall back rather than refuse to start.
+            for (samples in ladder) {
+                pick(egl, display, samples, stencil = false, renderableType = renderable)?.let {
+                    chosenSamples = samples
+                    Log.w(TAG, "no stencil buffer available; translucent ink will composite naively")
+                    return it
+                }
             }
         }
         throw IllegalStateException("no usable EGL config")
     }
 
-    private fun pick(egl: EGL10, display: EGLDisplay, samples: Int, stencil: Boolean): EGLConfig? {
+    private fun pick(
+        egl: EGL10,
+        display: EGLDisplay,
+        samples: Int,
+        stencil: Boolean,
+        renderableType: Int,
+    ): EGLConfig? {
         val attrs = ArrayList<Int>()
-        attrs += listOf(EGL10.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT)
+        attrs += listOf(EGL10.EGL_RENDERABLE_TYPE, renderableType)
         attrs += listOf(EGL10.EGL_SURFACE_TYPE, EGL10.EGL_WINDOW_BIT)
         attrs += listOf(EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8)
         attrs += listOf(EGL10.EGL_DEPTH_SIZE, 16)
@@ -78,6 +90,9 @@ class MsaaConfigChooser(
 
     companion object {
         private const val TAG = "notestaking.gl"
+
+        /** EGL_OPENGL_ES2_BIT; fallback for tablet drivers that omit the ES3 renderable bit. */
+        const val EGL_OPENGL_ES2_BIT = 0x0004
 
         /** EGL_OPENGL_ES3_BIT_KHR; not exposed by the EGL10 constants. */
         const val EGL_OPENGL_ES3_BIT = 0x0040

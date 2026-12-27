@@ -186,6 +186,22 @@ class MainActivity : ComponentActivity() {
         setContent {
             val context = LocalContext.current
             val ed = remember { Editor(context).also { editor = it } }
+            val updater = remember(ed) {
+                com.notestaking.app.platform.update.AppUpdateController(
+                    context = context.applicationContext,
+                    isSafeToInstall = { ed.openPanes.none { it.savingNote || it.hasUnsavedChanges } },
+                )
+            }
+            val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+            androidx.compose.runtime.DisposableEffect(lifecycleOwner, updater) {
+                val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                    if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                        updater.reconcile()
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
             LaunchedEffect(ed.fullscreen) { applyFullscreen(ed.fullscreen) }
             var ready by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) {
@@ -195,13 +211,17 @@ class MainActivity : ComponentActivity() {
                 if (elapsed < MIN_LOADER_MS) kotlinx.coroutines.delay(MIN_LOADER_MS - elapsed)
                 ready = true
                 ed.prewarmBackstage() // warm recents/explorer caches so the first backstage open is instant
+                updater.initialize()
             }
             NotesTakingTheme(ed.palette, ed.cornerStyle) {
                 val look = ed.toolbarLook
                 val window = LocalConfiguration.current
                 val shortSide = minOf(window.screenWidthDp, window.screenHeightDp)
                 val resolvedLook = look.copy(position = look.position.resolve(shortSide))
-                CompositionLocalProvider(com.notestaking.app.ui.LocalToolbarLook provides resolvedLook) {
+                CompositionLocalProvider(
+                    com.notestaking.app.ui.LocalToolbarLook provides resolvedLook,
+                    com.notestaking.app.ui.LocalAppUpdater provides updater,
+                ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         if (ready) EditorScreen(
                             ed,
@@ -210,6 +230,7 @@ class MainActivity : ComponentActivity() {
                             importUri = pendingImport,
                             onImportConsumed = { pendingImport = null },
                         )
+                        com.notestaking.app.ui.UpdateDialog()
                         androidx.compose.animation.AnimatedVisibility(
                             visible = !ready,
                             enter = androidx.compose.animation.EnterTransition.None,
