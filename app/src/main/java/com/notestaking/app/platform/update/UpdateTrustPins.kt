@@ -1,27 +1,33 @@
 package com.notestaking.app.platform.update
 
+import com.notestaking.app.BuildConfig
 import com.notestaking.app.core.update.UpdateTrustConfig
+import java.util.Locale
 
 /**
  * Compiled release trust boundary for NotesTaking App.
  *
- * Provision [CERTIFICATE_SHA256] (release APK signing certificate SHA-256 hex) and
- * [MANIFEST_PUBLIC_KEYS] (map of sha256(spki) -> base64 ECDSA P-256 SPKI) only in a
- * reviewed release commit before publishing `channels/production.json`.
- *
- * While unprovisioned, the in-app updater stays safely disabled and never trusts
- * unverified or caller-supplied update URLs.
+ * Values are injected deterministically from `app/updater-trust.properties` (or optional
+ * gitignored `updater-trust.local.properties` / CI variables) via Gradle `BuildConfig`, so
+ * local APK builds and GitHub Actions APK builds share the exact same trust configuration.
  */
 object UpdateTrustPins {
-    const val REPO = "Aaditya-kumar-singh/NotesTaking-App"
-    const val CHANNEL = "production"
-    const val PACKAGE = "com.notestaking.app"
+    val REPO: String = BuildConfig.UPDATER_REPO.trim()
+    val CHANNEL: String = BuildConfig.UPDATER_CHANNEL.trim()
+    val PACKAGE: String = BuildConfig.APPLICATION_ID
 
-    // 64-char lowercase hex SHA-256 of the release APK signing certificate.
-    const val CERTIFICATE_SHA256 = ""
+    // 64-char lowercase hex SHA-256 of the expected APK signing certificate.
+    val CERTIFICATE_SHA256: String = BuildConfig.UPDATER_CERT_SHA256
+        .replace(":", "")
+        .trim()
+        .lowercase(Locale.ROOT)
 
     // Map of keyId (64-char lowercase hex SHA-256 of SPKI DER bytes) -> Base64 SPKI public key.
-    val MANIFEST_PUBLIC_KEYS: Map<String, String> = emptyMap()
+    val MANIFEST_PUBLIC_KEYS: Map<String, String> = run {
+        val id = BuildConfig.UPDATER_KEY_ID.trim().lowercase(Locale.ROOT)
+        val spki = BuildConfig.UPDATER_SPKI_BASE64.trim()
+        if (id.isNotEmpty() && spki.isNotEmpty()) mapOf(id to spki) else emptyMap()
+    }
 
     val config: UpdateTrustConfig = UpdateTrustConfig(
         repo = REPO,

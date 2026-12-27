@@ -117,6 +117,11 @@ jobs:
             echo "::error::APK signature does not match the approved release certificate, or has multiple signers."
             exit 1
           fi
+          pinned_cert="$(sed -n 's/^updater\.production\.certSha256=//p' app/updater-trust.properties | tr -d ':\r\n ' | tr '[:upper:]' '[:lower:]')"
+          if [[ -n "$pinned_cert" && "$pinned_cert" != "${expected,,}" ]]; then
+            echo "::error::app/updater-trust.properties production certSha256 does not match ANDROID_RELEASE_CERT_SHA256."
+            exit 1
+          fi
           (cd app/build/outputs/apk/release && sha256sum app-release.apk > app-release.apk.sha256)
 
       - name: Upload signed release for review

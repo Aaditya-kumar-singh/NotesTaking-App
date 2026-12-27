@@ -25,6 +25,8 @@ local.properties
 *.jks
 *.keystore
 keystore.properties
+updater-trust.local.properties
+*manifest-signing-private*.pem
 
 # --- Misc ---
 .DS_Store

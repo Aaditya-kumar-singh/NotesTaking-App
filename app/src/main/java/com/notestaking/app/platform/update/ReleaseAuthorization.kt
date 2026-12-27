@@ -72,14 +72,19 @@ object ReleaseAuthorization {
             info.signatures ?: emptyArray()
         }
         val versionCode = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+        val certs = signers.map { ManifestSignature.sha256Hex(it.toByteArray()) }
+        val expectedCert = trust.certificateSha256.lowercase(java.util.Locale.ROOT)
+        val certMatchesInstalled = certs.size == 1 && certs[0] == expectedCert
         return InstalledApkInfo(
             packageName = context.packageName,
             versionCode = versionCode,
             versionName = info.versionName ?: "",
             androidSdk = Build.VERSION.SDK_INT,
             supportedAbis = Build.SUPPORTED_ABIS.toList(),
-            signingCertificateSha256 = signers.map { ManifestSignature.sha256Hex(it.toByteArray()) },
-            trustConfigured = trust.isConfigured && context.packageName == trust.packageName,
+            signingCertificateSha256 = certs,
+            trustConfigured = trust.isConfigured &&
+                context.packageName == trust.packageName &&
+                certMatchesInstalled,
         )
     }
 

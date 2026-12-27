@@ -15,6 +15,23 @@ val keystoreProperties = Properties().apply {
     if (hasReleaseSigning) keystorePropertiesFile.inputStream().use { load(it) }
 }
 
+// Shared public updater trust pins (identical across local and GitHub Actions builds).
+val updaterTrust = Properties().apply {
+    val shared = file("updater-trust.properties")
+    if (shared.exists()) shared.inputStream().use { load(it) }
+    val localOverride = rootProject.file("updater-trust.local.properties")
+    if (localOverride.exists()) localOverride.inputStream().use { load(it) }
+}
+fun updaterProp(key: String, envKey: String = "", defaultValue: String = ""): String {
+    val fromGradle = providers.gradleProperty(key).orNull?.trim()
+    if (!fromGradle.isNullOrEmpty()) return fromGradle
+    val fromEnv = if (envKey.isNotEmpty()) System.getenv(envKey)?.trim() else null
+    if (!fromEnv.isNullOrEmpty()) return fromEnv
+    return updaterTrust.getProperty(key, defaultValue).trim()
+}
+fun quoteBuildConfig(value: String): String =
+    "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+
 android {
     namespace = "com.notestaking.app"
     compileSdk = 36
@@ -74,10 +91,17 @@ android {
         }
     }
 
+    val updaterRepo = updaterProp("updater.repo", "UPDATER_REPO", "Aaditya-kumar-singh/NotesTaking-App")
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            buildConfigField("String", "UPDATER_REPO", quoteBuildConfig(updaterRepo))
+            buildConfigField("String", "UPDATER_CHANNEL", quoteBuildConfig("test"))
+            buildConfigField("String", "UPDATER_CERT_SHA256", quoteBuildConfig(updaterProp("updater.test.certSha256", "UPDATER_TEST_CERT_SHA256")))
+            buildConfigField("String", "UPDATER_KEY_ID", quoteBuildConfig(updaterProp("updater.test.keyId", "UPDATER_TEST_KEY_ID")))
+            buildConfigField("String", "UPDATER_SPKI_BASE64", quoteBuildConfig(updaterProp("updater.test.spkiBase64", "UPDATER_TEST_SPKI_BASE64")))
         }
         release {
             if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
@@ -90,6 +114,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            buildConfigField("String", "UPDATER_REPO", quoteBuildConfig(updaterRepo))
+            buildConfigField("String", "UPDATER_CHANNEL", quoteBuildConfig("production"))
+            buildConfigField("String", "UPDATER_CERT_SHA256", quoteBuildConfig(updaterProp("updater.production.certSha256", "UPDATER_PROD_CERT_SHA256")))
+            buildConfigField("String", "UPDATER_KEY_ID", quoteBuildConfig(updaterProp("updater.production.keyId", "UPDATER_PROD_KEY_ID")))
+            buildConfigField("String", "UPDATER_SPKI_BASE64", quoteBuildConfig(updaterProp("updater.production.spkiBase64", "UPDATER_PROD_SPKI_BASE64")))
         }
     }
 
@@ -100,6 +129,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     // Offer English and Hindi in Android's app-language settings, including library resources.
