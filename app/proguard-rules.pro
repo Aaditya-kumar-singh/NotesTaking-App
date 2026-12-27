@@ -26,3 +26,10 @@
 # --- PDFium JNI ---------------------------------------------------------------------------------
 # pdf_jni.cpp reads CancelToken.isCancelled by name while a render runs.
 -keepclassmembers class com.notestaking.app.platform.CancelToken { boolean isCancelled; }
+
+# --- Strip verbose/debug/info logs in release APKs (keep warnings and errors) -------------------
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

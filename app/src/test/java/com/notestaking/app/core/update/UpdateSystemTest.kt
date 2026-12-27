@@ -228,4 +228,56 @@ class UpdateSystemTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun parseAndValidateManifestSelectsSlimAbiArtifactAndFallsBackToUniversal() {
+        val universalUri = UpdatePolicy.canonicalReleaseUri(sampleTrust.repo, "v0.4.0").toString()
+        val arm64Uri = UpdatePolicy.canonicalReleaseUri(sampleTrust.repo, "v0.4.0", "arm64-v8a").toString()
+        val arm64Hash = "d".repeat(64)
+        val json = """
+            {
+              "schemaVersion": 1,
+              "updaterProtocolVersion": 1,
+              "manifestRevision": 3,
+              "enabled": true,
+              "channel": "production",
+              "packageName": "com.notestaking.app",
+              "versionName": "0.4.0",
+              "versionCode": 4,
+              "minSupportedVersionCode": 1,
+              "releaseId": "v0.4.0",
+              "publishedAt": "2026-12-20T00:00:00Z",
+              "expiresAt": "2027-01-10T00:00:00Z",
+              "sizeBytes": 16777216,
+              "minAndroidSdk": 26,
+              "supportedAbis": ["arm64-v8a", "armeabi-v7a", "x86_64"],
+              "apkUrl": "$universalUri",
+              "sha256": "$sampleApkHash",
+              "signingCertificateSha256": "$sampleCert",
+              "releaseNotes": ["Slim per-ABI APKs"],
+              "revokedVersionCodes": [],
+              "rolloutPercentage": 100,
+              "abiArtifacts": {
+                "arm64-v8a": {
+                  "apkUrl": "$arm64Uri",
+                  "sha256": "$arm64Hash",
+                  "sizeBytes": 7340032
+                }
+              }
+            }
+        """.trimIndent()
+        val nowMs = UpdatePolicy.parseTimestampUtc("2026-12-26T00:00:00Z")
+        val manifest = UpdatePolicy.parseAndValidateManifest(json, sampleTrust, nowMs)
+
+        val arm64Choice = manifest.selectArtifact(listOf("arm64-v8a", "armeabi-v7a"))
+        assertEquals("arm64-v8a", arm64Choice.abi)
+        assertEquals(arm64Uri, arm64Choice.apkUrl)
+        assertEquals(arm64Hash, arm64Choice.sha256)
+        assertEquals(7340032L, arm64Choice.sizeBytes)
+
+        val fallbackChoice = manifest.selectArtifact(listOf("armeabi-v7a"))
+        assertEquals(null, fallbackChoice.abi)
+        assertEquals(universalUri, fallbackChoice.apkUrl)
+        assertEquals(16777216L, fallbackChoice.sizeBytes)
+    }
 }

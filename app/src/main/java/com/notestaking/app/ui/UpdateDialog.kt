@@ -130,6 +130,7 @@ fun UpdateDialog() {
                         val manifest = snapshot.manifest
                         val installed = snapshot.installed
                         if (manifest != null && installed != null) {
+                            val displayBytes = snapshot.totalBytes.takeIf { it > 0L } ?: manifest.sizeBytes
                             Text(
                                 text = stringResource(
                                     R.string.update_version_transition,
@@ -137,7 +138,7 @@ fun UpdateDialog() {
                                     installed.versionCode,
                                     manifest.versionName,
                                     manifest.versionCode,
-                                    formatMegabytes(manifest.sizeBytes),
+                                    formatMegabytes(displayBytes),
                                 ),
                                 color = dimColor,
                                 fontSize = 12.sp,

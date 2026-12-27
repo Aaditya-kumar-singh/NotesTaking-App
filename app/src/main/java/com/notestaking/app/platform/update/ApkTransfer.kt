@@ -127,8 +127,9 @@ class ApkTransfer {
         expectedSha256: String,
         progress: ProgressListener,
         archiveCheck: ArchiveCheck,
+        abi: String? = null,
     ): File {
-        val url = UpdatePolicy.canonicalReleaseUri(repo, tag)
+        val url = UpdatePolicy.canonicalReleaseUri(repo, tag, abi)
         UpdatePolicy.requiredFreeBytes(sizeBytes)
         require(HEX_64.matches(expectedSha256)) { "invalid-transfer" }
 
@@ -140,7 +141,7 @@ class ApkTransfer {
         val part = File(directory, "$tag.part.apk")
         val complete = File(directory, "$tag.apk")
         val checkpoint = File(directory, "$tag.resume")
-        val identity = "$repo/$tag:$sizeBytes:${expectedSha256.lowercase(Locale.ROOT)}"
+        val identity = "$repo/$tag/${abi ?: "universal"}:$sizeBytes:${expectedSha256.lowercase(Locale.ROOT)}"
         var promoted = false
         var preserve = false
         try {

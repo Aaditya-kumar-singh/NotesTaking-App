@@ -44,7 +44,7 @@ jobs:
         run: python3 tools/ci/check_backup_privacy.py
 
       - name: Check support scripts
-        run: python3 -m py_compile tools/ci/check_project.py tools/ci/verify_apk.py tools/ci/check_backup_privacy.py tools/update/prepare_update_manifest.py
+        run: python3 -m py_compile tools/ci/check_project.py tools/ci/verify_apk.py tools/ci/analyze_apk_size.py tools/ci/check_backup_privacy.py tools/update/prepare_update_manifest.py
 
   build-debug:
     name: JDK 17 / tests / lint / debug APK
@@ -145,6 +145,9 @@ jobs:
             --package com.notestaking.app.debug \
             --aapt "$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt" \
             "${abi_args[@]}"
+          python3 tools/ci/analyze_apk_size.py \
+            --apk app/build/outputs/apk/debug/app-debug.apk \
+            --github-summary
         shell: bash
 
       - name: Upload installable debug APK

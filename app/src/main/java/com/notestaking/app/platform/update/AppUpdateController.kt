@@ -2,6 +2,7 @@ package com.notestaking.app.platform.update
 
 import android.app.Activity
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import com.notestaking.app.core.update.ApkCacheCleanup
 import com.notestaking.app.core.update.ReleaseManifest
@@ -177,27 +178,30 @@ class AppUpdateController(
         scope.launch {
             val digest = _state.value.releaseDigest ?: return@launch
             val manifest = _state.value.manifest ?: return@launch
+            val selected = manifest.selectArtifact(Build.SUPPORTED_ABIS.toList())
             if (!mutex.tryLock()) return@launch
             try {
                 _state.update {
                     it.copy(
                         phase = UpdatePhase.DOWNLOADING,
                         receivedBytes = 0L,
-                        totalBytes = manifest.sizeBytes,
+                        totalBytes = selected.sizeBytes,
                         detailCode = null,
                         dialogVisible = true,
                     )
                 }
                 withContext(Dispatchers.IO) {
                     val release = ReleaseAuthorization.freshEligible(appContext, digest)
+                    val artifact = release.manifest.selectArtifact(Build.SUPPORTED_ABIS.toList())
                     check(!ApkInstallSession.hasPendingSession(appContext)) { "installation-already-active" }
                     pruneQuietly(release)
                     transfer.download(
                         directory = updateDirectory(),
                         repo = UpdateTrustPins.REPO,
                         tag = release.manifest.releaseId,
-                        sizeBytes = release.manifest.sizeBytes,
-                        expectedSha256 = release.manifest.sha256,
+                        sizeBytes = artifact.sizeBytes,
+                        expectedSha256 = artifact.sha256,
+                        abi = artifact.abi,
                         progress = { received, total ->
                             _state.update { current ->
                                 if (current.phase == UpdatePhase.DOWNLOADING) {
@@ -221,8 +225,8 @@ class AppUpdateController(
                 _state.update {
                     it.copy(
                         phase = if (canInstall) UpdatePhase.READY else UpdatePhase.PERMISSION,
-                        receivedBytes = manifest.sizeBytes,
-                        totalBytes = manifest.sizeBytes,
+                        receivedBytes = selected.sizeBytes,
+                        totalBytes = selected.sizeBytes,
                         canInstall = canInstall,
                         unsavedNotesBlocking = !isSafeToInstall(),
                         detailCode = null,
@@ -297,8 +301,9 @@ class AppUpdateController(
                 }
                 withContext(Dispatchers.IO) {
                     val release = ReleaseAuthorization.freshEligible(appContext, digest)
+                    val artifact = release.manifest.selectArtifact(Build.SUPPORTED_ABIS.toList())
                     val file = File(updateDirectory(), "${release.manifest.releaseId}.apk")
-                    ApkTransfer.verifyBytes(file, release.manifest.sizeBytes, release.manifest.sha256)
+                    ApkTransfer.verifyBytes(file, artifact.sizeBytes, artifact.sha256)
                     ApkArchiveVerifier.verify(
                         context = appContext,
                         file = file,
@@ -309,8 +314,8 @@ class AppUpdateController(
                         context = appContext,
                         apk = file,
                         targetVersionCode = release.manifest.versionCode,
-                        sizeBytes = release.manifest.sizeBytes,
-                        sha256 = release.manifest.sha256,
+                        sizeBytes = artifact.sizeBytes,
+                        sha256 = artifact.sha256,
                         releaseDigest = release.digest,
                     )
                 }
@@ -402,10 +407,11 @@ class AppUpdateController(
                 pruneQuietly(r)
                 r
             }
+            val artifact = release.manifest.selectArtifact(Build.SUPPORTED_ABIS.toList())
             val canInstall = withContext(Dispatchers.IO) { ApkInstallSession.canInstall(appContext) }
             val cachedApkReady = withContext(Dispatchers.IO) {
                 val file = File(updateDirectory(), "${release.manifest.releaseId}.apk")
-                file.isFile && file.length() == release.manifest.sizeBytes
+                file.isFile && file.length() == artifact.sizeBytes
             }
             val nextPhase = when (release.decision) {
                 UpdateDecision.NONE -> UpdatePhase.CURRENT
@@ -432,8 +438,8 @@ class AppUpdateController(
                     phase = nextPhase,
                     manifest = release.manifest,
                     releaseDigest = release.digest,
-                    receivedBytes = if (cachedApkReady) release.manifest.sizeBytes else 0L,
-                    totalBytes = release.manifest.sizeBytes,
+                    receivedBytes = if (cachedApkReady) artifact.sizeBytes else 0L,
+                    totalBytes = artifact.sizeBytes,
                     detailCode = null,
                     canInstall = canInstall,
                     unsavedNotesBlocking = !isSafeToInstall(),

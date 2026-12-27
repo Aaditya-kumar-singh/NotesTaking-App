@@ -38,23 +38,38 @@ android {
     // Pinned toolchain for the vendored native builds (F-Droid reproducibility).
     ndkVersion = "27.0.12077973"
 
+    val enableAbiSplits = providers.gradleProperty("enableAbiSplits").orNull == "true"
+
     defaultConfig {
         applicationId = "com.notestaking.app"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-        ndk {
-            // CI may build ARM64 alone for faster PR checks; all other builds retain every ABI.
-            abiFilters += if (providers.gradleProperty("ciArm64Only").orNull == "true") {
-                listOf("arm64-v8a")
-            } else {
-                listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        if (!enableAbiSplits) {
+            ndk {
+                // CI may build ARM64 alone for faster PR checks; all other builds retain every ABI.
+                abiFilters += if (providers.gradleProperty("ciArm64Only").orNull == "true") {
+                    listOf("arm64-v8a")
+                } else {
+                    listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+                }
             }
         }
         externalNativeBuild {
             cmake {
                 arguments += "-DANDROID_STL=c++_static"
+            }
+        }
+    }
+
+    if (enableAbiSplits) {
+        splits {
+            abi {
+                isEnable = true
+                reset()
+                include("arm64-v8a", "armeabi-v7a", "x86_64")
+                isUniversalApk = true
             }
         }
     }
@@ -71,6 +86,26 @@ android {
             // The tree-sitter parser tables gzip ~6x: compressed packaging keeps the
             // APK at ~12MB instead of ~30MB, at the cost of extract-on-install.
             useLegacyPackaging = true
+        }
+        resources {
+            excludes += setOf(
+                "DebugProbesKt.bin",
+                "kotlin/**/*.kotlin_builtins",
+                "META-INF/AL2.0",
+                "META-INF/LGPL2.1",
+                "META-INF/DEPENDENCIES",
+                "META-INF/LICENSE",
+                "META-INF/LICENSE.txt",
+                "META-INF/LICENSE.md",
+                "META-INF/NOTICE",
+                "META-INF/NOTICE.txt",
+                "META-INF/NOTICE.md",
+                "META-INF/*.version",
+                "META-INF/com.android.tools/**",
+                "META-INF/proguard/**",
+                "META-INF/maven/**",
+                "**/*.proto",
+            )
         }
     }
 

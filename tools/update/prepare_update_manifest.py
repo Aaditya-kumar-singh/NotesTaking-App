@@ -87,6 +87,13 @@ def main() -> None:
     parser.add_argument("--disable", action="store_true", help="Publish a disabled kill-switch manifest")
     parser.add_argument("--note", action="append", default=[])
     parser.add_argument("--revoked", nargs="*", type=int, default=[])
+    parser.add_argument(
+        "--abi-apk",
+        action="append",
+        default=[],
+        metavar="ABI=PATH",
+        help="Optional slim per-ABI APK (repeatable), e.g. --abi-apk arm64-v8a=app-arm64-v8a-release.apk",
+    )
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
 
@@ -99,6 +106,25 @@ def main() -> None:
     expires = now + dt.timedelta(days=args.valid_days)
     release_id = args.release_tag or f"v{args.version_name}"
     apk_url = f"https://github.com/{args.repo}/releases/download/{release_id}/app.apk"
+
+    allowed_abis = {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"}
+    abi_artifacts = {}
+    for spec in args.abi_apk:
+        if "=" not in spec:
+            raise SystemExit(f"Invalid --abi-apk value (expected ABI=PATH): {spec}")
+        abi, raw_path = spec.split("=", 1)
+        abi = abi.strip()
+        if abi not in allowed_abis:
+            raise SystemExit(f"Unsupported ABI in --abi-apk: {abi}")
+        abi_path = Path(raw_path.strip())
+        if not abi_path.is_file():
+            raise SystemExit(f"ABI APK not found: {abi_path}")
+        abi_sha, abi_size = sha256_file(abi_path)
+        abi_artifacts[abi] = {
+            "apkUrl": f"https://github.com/{args.repo}/releases/download/{release_id}/app-{abi}.apk",
+            "sha256": abi_sha,
+            "sizeBytes": abi_size,
+        }
 
     payload_obj = {
         "schemaVersion": 1,
@@ -123,6 +149,8 @@ def main() -> None:
         "revokedVersionCodes": args.revoked,
         "rolloutPercentage": args.rollout,
     }
+    if abi_artifacts:
+        payload_obj["abiArtifacts"] = abi_artifacts
     payload_bytes = json.dumps(payload_obj, separators=(",", ":"), sort_keys=True).encode("utf-8")
     spki_der = derive_spki_der(args.private_key)
     key_id = hashlib.sha256(spki_der).hexdigest()

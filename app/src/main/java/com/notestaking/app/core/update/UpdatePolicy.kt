@@ -29,6 +29,14 @@ data class UpdateTrustConfig(
     }
 }
 
+/** Downloadable APK artifact (either ABI-specific slim APK or universal fallback). */
+data class ApkArtifact(
+    val abi: String?,
+    val apkUrl: String,
+    val sha256: String,
+    val sizeBytes: Long,
+)
+
 /** Validated v1 release manifest payload. */
 data class ReleaseManifest(
     val schemaVersion: Int,
@@ -52,7 +60,16 @@ data class ReleaseManifest(
     val releaseNotes: List<String>,
     val revokedVersionCodes: List<Long>,
     val rolloutPercentage: Int,
-)
+    val abiArtifacts: Map<String, ApkArtifact> = emptyMap(),
+) {
+    /** Selects the smallest matching per-ABI APK for [deviceAbis], falling back to the universal APK. */
+    fun selectArtifact(deviceAbis: List<String>): ApkArtifact {
+        for (abi in deviceAbis) {
+            abiArtifacts[abi]?.let { return it }
+        }
+        return ApkArtifact(abi = null, apkUrl = apkUrl, sha256 = sha256, sizeBytes = sizeBytes)
+    }
+}
 
 enum class UpdateDecision(val wireName: String) {
     NONE("none"),
@@ -86,11 +103,17 @@ object UpdatePolicy {
         return URI(SCHEME_HTTPS, RAW_GITHUB_HOST, "/$repo/main/channels/$channel.json", null)
     }
 
-    fun canonicalReleaseUri(repo: String, tag: String): URI {
+    fun canonicalReleaseUri(repo: String, tag: String, abi: String? = null): URI {
         if (!UpdateTrustConfig.REPO_REGEX.matches(repo) || !UpdateTrustConfig.TAG_REGEX.matches(tag)) {
             throw IllegalArgumentException("invalid-release-identity")
         }
-        return URI(SCHEME_HTTPS, GITHUB_HOST, "/$repo/releases/download/$tag/app.apk", null)
+        val assetName = if (abi == null) {
+            "app.apk"
+        } else {
+            if (abi !in ALLOWED_ABIS) throw IllegalArgumentException("invalid-abi")
+            "app-$abi.apk"
+        }
+        return URI(SCHEME_HTTPS, GITHUB_HOST, "/$repo/releases/download/$tag/$assetName", null)
     }
 
     fun allowedAssetRedirect(target: URI?): Boolean {
@@ -238,6 +261,8 @@ object UpdatePolicy {
             throw SecurityException("mandatory-partial-rollout-disallowed")
         }
 
+        val abiArtifacts = parseAbiArtifacts(obj.optJSONObject("abiArtifacts"), trust.repo, releaseId)
+
         return ReleaseManifest(
             schemaVersion = schemaVersion,
             updaterProtocolVersion = protocolVersion,
@@ -260,7 +285,33 @@ object UpdatePolicy {
             releaseNotes = notes,
             revokedVersionCodes = revoked,
             rolloutPercentage = rolloutPercentage,
+            abiArtifacts = abiArtifacts,
         )
+    }
+
+    private fun parseAbiArtifacts(
+        artifactsJson: JSONObject?,
+        repo: String,
+        releaseId: String,
+    ): Map<String, ApkArtifact> {
+        if (artifactsJson == null || artifactsJson.length() == 0) return emptyMap()
+        if (artifactsJson.length() > ALLOWED_ABIS.size) throw SecurityException("invalid-abi-artifacts")
+        val out = LinkedHashMap<String, ApkArtifact>(artifactsJson.length())
+        val keys = artifactsJson.keys()
+        while (keys.hasNext()) {
+            val abi = keys.next()
+            if (abi !in ALLOWED_ABIS) throw SecurityException("invalid-abi")
+            val entry = artifactsJson.optJSONObject(abi) ?: throw SecurityException("invalid-abi-artifacts")
+            val abiUrl = requireString(entry, "apkUrl", 1024)
+            val abiSha = requireString(entry, "sha256", 64).lowercase(Locale.ROOT)
+            val abiSize = requireInteger(entry.opt("sizeBytes"), 1L, MAX_APK_BYTES)
+            val expectedAbiUrl = canonicalReleaseUri(repo, releaseId, abi).toString()
+            if (abiUrl != expectedAbiUrl || !UpdateTrustConfig.HEX_64.matches(abiSha)) {
+                throw SecurityException("invalid-release-asset")
+            }
+            out[abi] = ApkArtifact(abi = abi, apkUrl = abiUrl, sha256 = abiSha, sizeBytes = abiSize)
+        }
+        return out
     }
 
     private fun requireString(obj: JSONObject, key: String, maxLen: Int): String {
