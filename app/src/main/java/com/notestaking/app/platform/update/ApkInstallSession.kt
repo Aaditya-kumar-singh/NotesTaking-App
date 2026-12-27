@@ -39,6 +39,10 @@ object ApkInstallSession {
     @Volatile
     private var confirmationSessionId: Int = -1
 
+    /** Optional in-process listener notified immediately when PackageInstaller reports status. */
+    @Volatile
+    var onSessionStatusChanged: (() -> Unit)? = null
+
     private fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -215,6 +219,7 @@ object ApkInstallSession {
             editor.putLong("startedAt", System.currentTimeMillis())
         }
         editor.commit()
+        onSessionStatusChanged?.invoke()
     }
 
     @Synchronized

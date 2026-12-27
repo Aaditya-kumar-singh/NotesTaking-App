@@ -162,6 +162,44 @@ class UpdateSystemTest {
     }
 
     @Test
+    fun parseAndValidateManifestRejectsMandatoryPartialRollout() {
+        val releaseUri = UpdatePolicy.canonicalReleaseUri(sampleTrust.repo, "v0.3.0").toString()
+        val json = """
+            {
+              "schemaVersion": 1,
+              "updaterProtocolVersion": 1,
+              "manifestRevision": 2,
+              "enabled": true,
+              "channel": "production",
+              "packageName": "com.notestaking.app",
+              "versionName": "0.3.0",
+              "versionCode": 3,
+              "minSupportedVersionCode": 2,
+              "releaseId": "v0.3.0",
+              "publishedAt": "2026-12-20T00:00:00Z",
+              "expiresAt": "2027-01-10T00:00:00Z",
+              "sizeBytes": 12582912,
+              "minAndroidSdk": 26,
+              "supportedAbis": ["arm64-v8a"],
+              "apkUrl": "$releaseUri",
+              "sha256": "$sampleApkHash",
+              "signingCertificateSha256": "$sampleCert",
+              "releaseNotes": ["Security fix"],
+              "revokedVersionCodes": [],
+              "rolloutPercentage": 50
+            }
+        """.trimIndent()
+        val nowMs = UpdatePolicy.parseTimestampUtc("2026-12-26T00:00:00Z")
+        var rejected = false
+        try {
+            UpdatePolicy.parseAndValidateManifest(json, sampleTrust, nowMs)
+        } catch (_: SecurityException) {
+            rejected = true
+        }
+        assertTrue("Mandatory partial rollout must be rejected", rejected)
+    }
+
+    @Test
     fun installOutcomeReconcilesTimeoutAndLostConfirmation() {
         assertEquals("installed", InstallOutcome.reconcile(2, 2, "installing", true, false, 1000, 2000))
         assertEquals("confirmation-lost", InstallOutcome.reconcile(1, 2, "confirmation-required", true, false, 1000, 2000))

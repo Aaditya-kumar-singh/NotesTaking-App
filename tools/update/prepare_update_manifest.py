@@ -84,10 +84,15 @@ def main() -> None:
     parser.add_argument("--rollout", type=int, default=100)
     parser.add_argument("--valid-days", type=int, default=21)
     parser.add_argument("--release-tag", default=None, help="GitHub Release tag (defaults to v<versionName>)")
+    parser.add_argument("--disable", action="store_true", help="Publish a disabled kill-switch manifest")
     parser.add_argument("--note", action="append", default=[])
     parser.add_argument("--revoked", nargs="*", type=int, default=[])
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
+
+    enabled = not args.disable
+    if enabled and (args.min_supported > 1 or args.revoked) and args.rollout < 100:
+        raise SystemExit("Mandatory updates or revocations require --rollout 100.")
 
     apk_sha256, apk_size = sha256_file(args.apk)
     now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
@@ -99,7 +104,7 @@ def main() -> None:
         "schemaVersion": 1,
         "updaterProtocolVersion": 1,
         "manifestRevision": args.revision,
-        "enabled": True,
+        "enabled": enabled,
         "channel": args.channel,
         "packageName": args.package_name,
         "versionName": args.version_name,

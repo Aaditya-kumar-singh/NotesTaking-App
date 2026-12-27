@@ -5,7 +5,7 @@ import java.net.URI
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
-import kotlin.math.rint
+import kotlin.math.floor
 
 /** Compiled trust configuration for a release channel. */
 data class UpdateTrustConfig(
@@ -234,6 +234,9 @@ object UpdatePolicy {
                 add(code)
             }
         }
+        if (enabledObj && (minSupported > 1L || revoked.isNotEmpty()) && rolloutPercentage < 100) {
+            throw SecurityException("mandatory-partial-rollout-disallowed")
+        }
 
         return ReleaseManifest(
             schemaVersion = schemaVersion,
@@ -271,7 +274,7 @@ object UpdatePolicy {
     private fun requireInteger(value: Any?, min: Long, max: Long): Long {
         if (value !is Number) throw SecurityException("invalid-manifest-number")
         val d = value.toDouble()
-        if (d.isNaN() || d.isInfinite() || d != rint(d) || d < min || d > max) {
+        if (d.isNaN() || d.isInfinite() || d != floor(d) || d < min || d > max) {
             throw SecurityException("invalid-manifest-number")
         }
         return d.toLong()

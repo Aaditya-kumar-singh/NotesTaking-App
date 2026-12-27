@@ -122,6 +122,7 @@ class AppUpdateController(
     fun initialize() {
         if (initialized) return
         initialized = true
+        ApkInstallSession.onSessionStatusChanged = { reconcile() }
         scope.launch {
             val info = withContext(Dispatchers.IO) {
                 runCatching { ReleaseAuthorization.installedInfo(appContext) }.getOrNull()
@@ -314,9 +315,12 @@ class AppUpdateController(
                     )
                 }
                 _state.update { it.copy(phase = UpdatePhase.INSTALLING, detailCode = null) }
-                // Give the broadcast receiver a moment to surface STATUS_PENDING_USER_ACTION.
-                kotlinx.coroutines.delay(500L)
-                reconcileInternal(activity)
+                // Poll briefly in case PackageInstaller delivers STATUS_PENDING_USER_ACTION slowly on tablets.
+                for (attempt in 0 until 20) {
+                    kotlinx.coroutines.delay(500L)
+                    reconcileInternal(activity)
+                    if (_state.value.phase != UpdatePhase.INSTALLING) break
+                }
             } catch (e: Exception) {
                 _state.update {
                     it.copy(
@@ -333,12 +337,16 @@ class AppUpdateController(
     fun confirmInstallation(activity: Activity) {
         scope.launch {
             val digest = _state.value.releaseDigest ?: return@launch
+            if (!isSafeToInstall()) {
+                _state.update { it.copy(unsavedNotesBlocking = true, dialogVisible = true) }
+                return@launch
+            }
             if (!mutex.tryLock()) return@launch
             try {
                 withContext(Dispatchers.IO) { ReleaseAuthorization.freshEligible(appContext, digest) }
                 val shown = ApkInstallSession.showConfirmation(activity, digest)
                 if (shown) {
-                    _state.update { it.copy(phase = UpdatePhase.INSTALLING, detailCode = null) }
+                    _state.update { it.copy(phase = UpdatePhase.INSTALLING, unsavedNotesBlocking = false, detailCode = null) }
                 } else {
                     _state.update { it.copy(phase = UpdatePhase.RECOVERY, detailCode = "confirmation-lost") }
                 }

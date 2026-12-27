@@ -59,7 +59,26 @@ class MsaaConfigChooser(
                 }
             }
         }
+        // Final minimal fallback for unusual tablet drivers that reject RGB8/16-bit depth constraints.
+        pickMinimal(egl, display)?.let {
+            chosenSamples = 0
+            Log.w(TAG, "fell back to minimal EGL_OPENGL_ES2_BIT window config")
+            return it
+        }
         throw IllegalStateException("no usable EGL config")
+    }
+
+    private fun pickMinimal(egl: EGL10, display: EGLDisplay): EGLConfig? {
+        val spec = intArrayOf(
+            EGL10.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
+            EGL10.EGL_SURFACE_TYPE, EGL10.EGL_WINDOW_BIT,
+            EGL10.EGL_NONE,
+        )
+        val count = IntArray(1)
+        if (!egl.eglChooseConfig(display, spec, null, 0, count) || count[0] <= 0) return null
+        val configs = arrayOfNulls<EGLConfig>(count[0])
+        if (!egl.eglChooseConfig(display, spec, configs, count[0], count)) return null
+        return configs.firstOrNull { it != null }
     }
 
     private fun pick(

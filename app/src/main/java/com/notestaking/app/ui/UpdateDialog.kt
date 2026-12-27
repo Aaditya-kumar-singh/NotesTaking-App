@@ -217,7 +217,9 @@ fun UpdateDialog() {
                 }
 
                 if (snapshot.unsavedNotesBlocking &&
-                    (snapshot.phase == UpdatePhase.READY || snapshot.phase == UpdatePhase.PERMISSION)
+                    (snapshot.phase == UpdatePhase.READY ||
+                        snapshot.phase == UpdatePhase.PERMISSION ||
+                        snapshot.phase == UpdatePhase.CONFIRMATION)
                 ) {
                     Spacer(Modifier.height(12.dp))
                     Text(
@@ -324,7 +326,7 @@ private fun UpdateActionButtons(
             UpdatePhase.CONFIRMATION -> {
                 Button(
                     onClick = { if (activity != null) controller.confirmInstallation(activity) },
-                    enabled = activity != null,
+                    enabled = activity != null && !snapshot.unsavedNotesBlocking,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = accent),
                 ) {
